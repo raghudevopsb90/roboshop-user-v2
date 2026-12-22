@@ -13,18 +13,19 @@ ports:
     containerPort: 8001
 initContainers:
   - name: load-user-db
-    image: 633788536644.dkr.ecr.us-east-1.amazonaws.com/common:mongo-7
+    image: 633788536644.dkr.ecr.us-east-1.amazonaws.com/user:latest
+    imagePullPolicy: Always
     envFrom:
       - configMapRef:
           name: user
     command:
-      - bash
+      - sh
       - -c
       - |
         set -eu
         for i in $(seq 1 30); do
-          if mongosh "$MONGO_URL" --quiet --eval 'db.runCommand({ ping: 1 })'; then
-            break
+          if node /app/db/seed.js; then
+            exit 0
           fi
           echo "waiting for DocumentDB ($i/30)"
           if [ "$i" -eq 30 ]; then
@@ -32,14 +33,6 @@ initContainers:
           fi
           sleep 2
         done
-        mongosh "$MONGO_URL" --file /js/master-data.js
-    volumeMounts:
-      - name: user-js
-        mountPath: /js
-volumes:
-  - name: user-js
-    configMap:
-      name: user-db-init
 readinessProbe:
   httpGet:
     path: /health
@@ -68,30 +61,5 @@ configMaps:
   - name: user
     data:
       PORT: "8001"
-      MONGO_URL: mongodb://admin:RoboShop12345@rb-docdb.cluster-cmscnppwjzuf.us-east-1.docdb.amazonaws.com:27017/users?tls=true&tlsAllowInvalidCertificates=true&replicaSet=rs0&readPreference=secondaryPreferred&retryWrites=false&authSource=admin
+      MONGO_URL: mongodb://roboshop:RoboShop12345@rb-docdb.cluster-cmscnppwjzuf.us-east-1.docdb.amazonaws.com:27017/users?tls=true&tlsCAFile=/certs/global-bundle.pem&replicaSet=rs0&readPreference=secondaryPreferred&retryWrites=false&authSource=admin
       JWT_SECRET: roboshop-secret-key
-  - name: user-db-init
-    data:
-      master-data.js: |
-        db = db.getSiblingDB('users');
-
-        db.users.createIndex({ username: 1 }, { unique: true });
-        db.users.createIndex({ email: 1 }, { unique: true });
-
-        db.users.updateOne(
-          { username: 'admin' },
-          {
-            $setOnInsert: {
-              username: 'admin',
-              email: 'admin@roboshop.com',
-              password: '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy',
-              firstName: 'Admin',
-              lastName: 'User',
-              phone: '555-0100',
-              createdAt: new Date()
-            }
-          },
-          { upsert: true }
-        );
-
-        print('Users seed data loaded successfully');
