@@ -3,9 +3,11 @@ const cors = require('cors');
 const { MongoClient, ObjectId } = require('mongodb');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { metricsMiddleware, metricsHandler } = require('./metrics');
 
 const app = express();
 app.use(cors());
+app.use(metricsMiddleware);
 app.use(express.json());
 
 const MONGO_URL = process.env.MONGO_URL || 'mongodb://mongodb:27017/users';
@@ -29,6 +31,9 @@ async function connectDB() {
     }
     throw new Error('Failed to connect to MongoDB');
 }
+
+// Prometheus metrics
+app.get('/metrics', metricsHandler);
 
 // Health check
 app.get('/health', (req, res) => {
@@ -133,11 +138,15 @@ app.get('/validate/:userId', async (req, res) => {
     }
 });
 
-connectDB().then(() => {
-    app.listen(PORT, () => {
-        console.log(`User service listening on port ${PORT}`);
+if (require.main === module) {
+    connectDB().then(() => {
+        app.listen(PORT, () => {
+            console.log(`User service listening on port ${PORT}`);
+        });
     });
-});
+}
+
+module.exports = app;
 
 // dummy line
 // // //

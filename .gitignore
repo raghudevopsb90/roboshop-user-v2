@@ -1,0 +1,9 @@
+# Dependencies and logs
+node_modules/
+npm-debug.log*
+
+# Local settings, editor and OS files
+.env
+.idea/
+.vscode/
+.DS_Store
